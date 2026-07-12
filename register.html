@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Daftar - Tokoriko</title><link rel="stylesheet" href="css/styles.css"></head><body>
+<header>
+  <div class="header-inner">
+    <a class="brand" href="index.html">Tokoriko</a>
+    <nav class="nav-links" id="top"></nav>
+  </div>
+</header>
+<main class="container">
+  <section class="form-card" style="max-width:520px;margin:0 auto;">
+    <h2>Daftar Akun</h2>
+    <p style="color:#526987;line-height:1.7;">Buat akun pelanggan agar dapat melakukan pembelian dan upload bukti pembayaran.</p>
+    <form id="registerForm">
+      <label>Username<input name="username" required></label>
+      <label>Password<input name="password" type="password" required></label>
+      <button type="submit">Daftar Sekarang</button>
+    </form>
+    <p style="margin-top:14px;color:#374565">Sudah punya akun? <a href="login.html">Login di sini</a></p>
+    <div id="msg" style="margin-top:14px;color:#b30d0d"></div>
+  </section>
+</main>
+<script src="js/app.js"></script>
+<script>
+document.getElementById('registerForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+  const f = new FormData(e.target);
+  f.append('action','register');
+  const res = await fetch('api/auth.php',{method:'POST',body:f});
+  const j = await res.json();
+  if (j.success) { window.location.href = '/tokoriko/'; } else { document.getElementById('msg').innerText = j.msg || 'Gagal daftar'; }
+});
+</script>
+</body></html>

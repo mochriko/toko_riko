@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Dashboard - Tokoriko</title><link rel="stylesheet" href="css/styles.css"></head><body>
+<header>
+  <div class="header-inner">
+    <a class="brand" href="index.html">Tokoriko</a>
+    <nav class="nav-links" id="top"></nav>
+  </div>
+</header>
+<main class="container">
+  <section class="hero" style="padding:24px 28px;grid-template-columns:1fr;">
+    <div>
+      <h1>Dashboard Pelanggan</h1>
+      <p>Lihat riwayat transaksi, status pembayaran, dan bukti pembayaran Anda dalam satu tempat.</p>
+    </div>
+  </section>
+  <section class="table-card">
+    <table>
+      <thead><tr><th>ID</th><th>Total</th><th>Status</th><th>Tanggal</th><th>Bukti</th><th>Items</th></tr></thead>
+      <tbody id="transactions"></tbody>
+    </table>
+  </section>
+</main>
+<script src="js/app.js"></script>
+<script>
+async function loadDashboard(){
+  const user = await currentUser();
+  if (!user) {
+    alert('Silakan login dulu.');
+    window.location.href = 'login.html';
+    return;
+  }
+  const res = await fetchJSON('api/transactions.php?action=list');
+  const tbody = document.getElementById('transactions');
+  tbody.innerHTML = '';
+  if (res.error) {
+    tbody.innerHTML = `<tr><td colspan="6">Terjadi kesalahan: ${res.error}</td></tr>`;
+    return;
+  }
+  if (!res.transactions || res.transactions.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6">Belum ada transaksi.</td></tr>';
+    return;
+  }
+  res.transactions.forEach(tx => {
+    const proof = tx.payment_proof ? `<a href="uploads/${tx.payment_proof}" target="_blank">Lihat</a>` : '-';
+    const items = tx.items.map(i => `${i.name} x ${i.quantity}`).join(', ');
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${tx.id}</td><td>${formatRupiah(tx.total)}</td><td>${tx.status}</td><td>${tx.created_at}</td><td>${proof}</td><td>${items}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+loadDashboard();
+</script>
+</body></html>

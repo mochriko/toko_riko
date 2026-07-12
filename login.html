@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Login - Tokoriko</title><link rel="stylesheet" href="css/styles.css"></head><body>
+<header>
+  <div class="header-inner">
+    <a class="brand" href="index.html">Tokoriko</a>
+    <nav class="nav-links" id="top"></nav>
+  </div>
+</header>
+<main class="container">
+  <section class="form-card">
+    <h2>Login Admin / Pelanggan</h2>
+    <form id="loginForm">
+      <label>Username<input name="username" required></label>
+      <label>Password<input name="password" type="password" required></label>
+      <button type="submit">Masuk</button>
+    </form>
+    <p style="margin-top:14px;color:#374565">Belum punya akun? <a href="register.html">Daftar di sini</a></p>
+    <div id="msg" style="margin-top:14px;color:#b30d0d"></div>
+  </section>
+</main>
+<script src="js/app.js"></script>
+<script>
+document.getElementById('loginForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+  const f = new FormData(e.target);
+  f.append('action','login');
+  const res = await fetch('api/auth.php',{method:'POST',body:f});
+  const j = await res.json();
+  if (j.success) { window.location.href = '/tokoriko/'; } else { document.getElementById('msg').innerText = j.msg || 'Gagal login'; }
+});
+</script>
+</body></html> 

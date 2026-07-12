@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Upload Bukti - Tokoriko</title><link rel="stylesheet" href="css/styles.css"></head><body>
+<header>
+  <div class="header-inner">
+    <a class="brand" href="index.html">Tokoriko</a>
+    <nav class="nav-links" id="top"></nav>
+  </div>
+</header>
+<main class="container">
+  <section class="form-card">
+    <h2>Upload Bukti Pembayaran</h2>
+    <p style="color:#526987;line-height:1.7;">Pilih transaksi Anda dan unggah bukti pembayaran agar admin dapat memproses pesanan.</p>
+    <form id="uploadForm" enctype="multipart/form-data">
+      <label>Transaction ID<input name="transaction_id" required></label>
+      <label>Bukti pembayaran<input name="file" type="file" required></label>
+      <button type="submit">Upload Bukti</button>
+    </form>
+    <div id="status" class="message" style="background:#f0f8ff;color:#00336b;display:none"></div>
+  </section>
+  <section class="section-title"><h2>Transaksi Anda</h2></section>
+  <div id="transactions" class="grid cards"></div>
+</main>
+<script src="js/app.js"></script>
+<script>
+async function loadTransactions(){
+  const res = await fetchJSON('api/transactions.php?action=list');
+  const el = document.getElementById('transactions');
+  el.innerHTML = '';
+  if (res.error) {
+    el.innerHTML = '<div class="message">Login dulu untuk lihat transaksi. <a href="login.html">Login</a></div>';
+    return;
+  }
+  if (!res.transactions || res.transactions.length === 0) {
+    el.innerHTML = '<div class="message">Belum ada transaksi.</div>';
+    return;
+  }
+  res.transactions.forEach(tx => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    const proof = tx.payment_proof ? `<a href="uploads/${tx.payment_proof}" target="_blank">Lihat bukti</a>` : 'Belum upload';
+    const chooseButton = (tx.status === 'pending' || tx.status === 'rejected') ? ` <button data-id="${tx.id}" class="choose">Pilih ID</button>` : '';
+    card.innerHTML = `<div class="product-name">ID ${tx.id}</div><div><strong>Status:</strong> ${tx.status}</div><div><strong>Total:</strong> ${formatRupiah(tx.total)}</div><div><strong>Tanggal:</strong> ${tx.created_at}</div><div><strong>Items:</strong> ${tx.items.map(i => `${i.name} x ${i.quantity}`).join(', ')}</div><div><strong>Pembayaran:</strong> ${proof}${chooseButton}</div>`;
+    el.appendChild(card);
+  });
+  el.querySelectorAll('.choose').forEach(btn => btn.addEventListener('click', e => {
+    document.querySelector('[name="transaction_id"]').value = e.target.dataset.id;
+  }));
+}
+loadTransactions();
+document.getElementById('uploadForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const res = await fetch('api/upload.php',{method:'POST',body:fd});
+  const j = await res.json();
+  const status = document.getElementById('status');
+  status.style.display = 'block';
+  status.innerText = j.success ? 'Upload berhasil' : `Gagal: ${j.error}`;
+  loadTransactions();
+});
+</script>
+</body></html> 

@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Admin Dashboard - Tokoriko</title><link rel="stylesheet" href="css/styles.css"></head><body>
+<header>
+  <div class="header-inner">
+    <a class="brand" href="index.html">Tokoriko</a>
+    <nav class="nav-links" id="top"></nav>
+  </div>
+</header>
+<main class="container">
+  <section class="hero" style="padding:24px 28px;grid-template-columns:1fr;">
+    <div>
+      <h1>Admin Dashboard</h1>
+      <p style="color:#526987;line-height:1.7;max-width:720px;">Kelola produk, pantau laporan, dan proses transaksi pelanggan dalam tampilan khas marketplace biru.</p>
+    </div>
+  </section>
+  <section class="grid" style="grid-template-columns:1.4fr .6fr;gap:24px;margin-bottom:24px;">
+    <div class="form-card">
+      <h2>Tambah / Edit Produk</h2>
+      <form id="productForm" enctype="multipart/form-data">
+        <input name="id" type="hidden">
+        <input name="existing_image" type="hidden">
+        <label>Nama Produk<input name="name" required></label>
+        <label>Harga<input name="price" type="number" step="0.01" required></label>
+        <label>Stok<input name="stock" type="number" required></label>
+        <label>Gambar Produk<input name="image" type="file" accept="image/*"></label>
+        <div style="margin-bottom:12px"><img id="imagePreview" style="max-width:140px;display:none;border-radius:8px;border:1px solid rgba(0,0,0,.06)"></div>
+        <label>Deskripsi<textarea name="description" rows="4"></textarea></label>
+        <button type="submit">Simpan Produk</button>
+      </form>
+    </div>
+    <div class="card">
+      <h3>Ringkasan Cepat</h3>
+      <p id="summaryText">Memuat laporan...</p>
+    </div>
+  </section>
+  <section class="section-title"><h2>Daftar Produk</h2></section>
+  <div id="productList" class="grid cards"></div>
+  <section class="section-title"><h2>Transaksi</h2></section>
+  <div id="transactionList" class="table-card"></div>
+  <section class="section-title"><h2>Laporan Penjualan</h2></section>
+  <div id="reports" class="table-card" style="padding:20px"></div>
+</main>
+<script src="js/app.js"></script>
+<script>
+async function loadAdmin(){
+  const me = await (await fetch('api/auth.php?action=me')).json();
+  if (!me.user || me.user.role !== 'admin') { alert('Admin login required'); window.location.href='/tokoriko/login.html'; return; }
+  document.getElementById('productForm').addEventListener('submit', async function(e){
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const id = fd.get('id');
+    fd.append('action', id ? 'update' : 'create');
+    const res = await fetch('api/products.php',{method:'POST',body:fd});
+    const j = await res.json();
+    if (j.success) {
+      alert('Produk berhasil disimpan');
+      e.target.reset();
+      loadProducts();
+      loadReports();
+    } else {
+      alert(j.error || 'Gagal menyimpan produk');
+    }
+  });
+
+  async function loadProducts(){
+    const r = await (await fetch('api/products.php?action=list')).json();
+    const el = document.getElementById('productList'); el.innerHTML='';
+    r.products.forEach(p=>{
+      const card = document.createElement('div');
+      card.className='card';
+      const imageSrc = p.image && !p.image.startsWith('http') ? `uploads/${p.image}` : p.image;
+      const imageHtml = imageSrc ? `<img class="product-image" src="${imageSrc}" alt="${p.name}" onerror="this.style.display='none'">` : `<div class="product-media">${productInitials(p.name)}</div>`;
+      card.innerHTML = `<div class="product-thumb">${imageHtml}</div><div class="product-name">${p.name}</div><div class="product-meta"><span>${formatRupiah(p.price)}</span><span>Stok ${p.stock}</span></div><p>${p.description || '-'}<br><small>Terjual ${p.sold}</small></p><div><button data-id="${p.id}" class="edit">Edit</button> <button data-id="${p.id}" class="quick-edit">Quick Edit</button> <button data-id="${p.id}" class="del">Hapus</button></div>`;
+      el.appendChild(card);
+    });
+    // delegate edit/delete via container to avoid event-target issues
+    el.addEventListener('click', async (ev) => {
+      const delBtn = ev.target.closest('.del');
+      if (delBtn) {
+        if (!confirm('Hapus produk ini?')) return;
+        const id = delBtn.dataset.id;
+        const res = await fetch('api/products.php', { method: 'POST', body: new URLSearchParams({ action: 'delete', id }), credentials: 'same-origin' });
+        try {
+          const text = await res.text();
+          let j = null;
+          try { j = JSON.parse(text); } catch(e) { /* not json */ }
+          if (res.ok && j && j.success) {
+            alert('Produk dihapus'); loadProducts(); loadReports();
+          } else {
+            console.error('Delete failed', res.status, text);
+            alert('Gagal menghapus produk: ' + (j && j.error ? j.error : text || res.status));
+          }
+        } catch (err) {
+          console.error('Delete exception', err);
+          alert('Gagal menghapus produk: ' + (err && err.message ? err.message : 'unknown'));
+        }
+        return;
+      }
+      const editBtn = ev.target.closest('.edit');
+      if (editBtn) {
+        const id = editBtn.dataset.id;
+        const p = (await (await fetch('api/products.php?action=list')).json()).products.find(x=>x.id==id);
+        const f = document.getElementById('productForm');
+        f.id.value = p.id; f.name.value = p.name; f.price.value = p.price; f.stock.value = p.stock; f.existing_image.value = p.image || '';
+        f.description.value = p.description;
+        const preview = document.getElementById('imagePreview');
+        if (p.image) { preview.src = (p.image.startsWith('http') ? p.image : `uploads/${p.image}`); preview.style.display='block'; } else { preview.style.display='none'; preview.src=''; }
+      }
+      const quickBtn = ev.target.closest('.quick-edit');
+      if (quickBtn) {
+        const id = quickBtn.dataset.id;
+        const p = (await (await fetch('api/products.php?action=list')).json()).products.find(x=>x.id==id);
+        const newPrice = prompt('Harga baru (angka, tanpa pemisah):', p.price);
+        if (newPrice === null) return; // cancel
+        const newDesc = prompt('Deskripsi baru:', p.description || '');
+        if (newDesc === null) return;
+        const fd = new URLSearchParams({ action: 'update', id: id, name: p.name, price: newPrice, stock: p.stock, description: newDesc, existing_image: p.image || '' });
+        try {
+          const res = await fetch('api/products.php', { method: 'POST', body: fd, credentials: 'same-origin' });
+          const text = await res.text();
+          let j = null;
+          try { j = JSON.parse(text); } catch(e) {}
+          if (res.ok && j && j.success) { alert('Produk diperbarui'); loadProducts(); loadReports(); } else { console.error('Update failed', res.status, text); alert('Gagal memperbarui produk: ' + (j && j.error ? j.error : text || res.status)); }
+        } catch (err) { console.error('Update exception', err); alert('Gagal memperbarui produk: ' + (err && err.message ? err.message : 'unknown')); }
+      }
+    });
+
+    // preview selected image file in form
+    const imgInput = document.querySelector('input[name="image"]');
+    if (imgInput) {
+      imgInput.addEventListener('change', function(e){
+        const file = e.target.files && e.target.files[0];
+        const preview = document.getElementById('imagePreview');
+        if (file) { preview.src = URL.createObjectURL(file); preview.style.display='block'; } else { preview.src=''; preview.style.display='none'; }
+      });
+    }
+  }
+
+  async function loadTransactions(){
+    const res = await (await fetch('api/transactions.php?action=list')).json();
+    const el = document.getElementById('transactionList');
+    el.innerHTML = '';
+    if (!res.transactions || res.transactions.length === 0) { el.innerHTML = '<div class="message">Belum ada transaksi.</div>'; return; }
+    const table = document.createElement('table');
+    table.innerHTML = `<tr><th>ID</th><th>User</th><th>Total</th><th>Status</th><th>Tanggal</th><th>Bukti</th><th>Items</th><th>Aksi</th></tr>`;
+    res.transactions.forEach(tx => {
+      const tr = document.createElement('tr');
+      const proof = tx.payment_proof ? `<a href="uploads/${tx.payment_proof}" target="_blank">Lihat</a>` : '-';
+      const items = tx.items.map(i => `${i.name} x ${i.quantity}`).join(', ');
+      const actions = tx.status === 'uploaded' ? `<button data-id="${tx.id}" class="approve">Approve</button> <button data-id="${tx.id}" class="reject">Reject</button>` : '';
+      tr.innerHTML = `<td>${tx.id}</td><td>${tx.username}</td><td>${formatRupiah(tx.total)}</td><td>${tx.status}</td><td>${tx.created_at}</td><td>${proof}</td><td>${items}</td><td>${actions}</td>`;
+      table.appendChild(tr);
+    });
+    el.appendChild(table);
+    table.querySelectorAll('.approve').forEach(btn=>btn.addEventListener('click', async e=>{
+      const id=e.target.dataset.id;
+      const result = await (await fetch('api/transactions.php',{method:'POST',body:new URLSearchParams({action:'approve',id})})).json();
+      if (result.success) { alert('Transaksi disetujui'); loadTransactions(); loadReports(); } else { alert(result.error||'Gagal approve'); }
+    }));
+    table.querySelectorAll('.reject').forEach(btn=>btn.addEventListener('click', async e=>{
+      if (!confirm('Tolak transaksi ini?')) return;
+      const id=e.target.dataset.id;
+      const result = await (await fetch('api/transactions.php',{method:'POST',body:new URLSearchParams({action:'reject',id})})).json();
+      if (result.success) { alert('Transaksi ditolak'); loadTransactions(); loadReports(); } else { alert(result.error||'Gagal reject'); }
+    }));
+  }
+
+  async function loadReports(){
+    const rep = await (await fetch('api/reports.php')).json();
+    document.getElementById('summaryText').innerText = `Total orders: ${rep.summary.orders||0}, Total penjualan: ${formatRupiah(rep.summary.total_sales||0)}`;
+    let html = '<h3>Produk Terlaris</h3><table><tr><th>Nama</th><th>Sold</th><th>Stock</th><th>Harga</th></tr>';
+    rep.top.forEach(p=>{ html += `<tr><td>${p.name}</td><td>${p.sold}</td><td>${p.stock}</td><td>${formatRupiah(p.price)}</td></tr>`; });
+    html += '</table><h3>Penjualan per Hari</h3><table><tr><th>Tanggal</th><th>Orders</th><th>Sales</th></tr>';
+    rep.byday.forEach(day=>{ html += `<tr><td>${day.day}</td><td>${day.orders}</td><td>${formatRupiah(day.sales)}</td></tr>`; });
+    html += '</table>';
+    document.getElementById('reports').innerHTML = html;
+  }
+
+  await loadProducts();
+  await loadTransactions();
+  await loadReports();
+}
+loadAdmin();
+</script>
+</body></html> 
